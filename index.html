@@ -116,7 +116,7 @@ tr.grp th{background:rgba(255,255,255,.08);color:var(--ink);padding:.35rem .5rem
 dialog{background:#12202a;color:#e8eff3;border:1px solid var(--gold);border-radius:6px;padding:0;max-width:92vw;width:380px}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
-</style>
+.toolbar{display:flex;gap:.5rem;flex-wrap:wrap}.toolbar input{flex:1;min-width:180px}td.date{white-space:nowrap}</style>
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
@@ -129,6 +129,7 @@ dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
     <button class="tab" role="tab" data-tab="alarms">Alarm schedule <span class="badge" id="badge-alarms"></span></button>
     <button class="tab" role="tab" data-tab="week">Week overview <span class="badge" id="badge-week"></span></button>
     <button class="tab" role="tab" data-tab="fleet">Fleet and parts</button>
+    <button class="tab" role="tab" data-tab="history">History and logs</button>
   </nav>
   <div class="tools">
     <button id="photo" class="ghost">View photo</button>
@@ -157,7 +158,8 @@ dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
         <h3>Add airplane</h3>
         <label>Registration <input name="reg" required placeholder="SE-ABC"></label>
         <label>Model <input name="model" required placeholder="Boeing 737-800"></label>
-        <label>Current hours <input name="hours" type="number" min="0" step="0.1" value="0" required></label>
+        <label>Flight time (h) <input name="hours" type="number" min="0" step="0.1" value="0" required></label>
+        <label>Skin time (h) <input name="skin" type="number" min="0" step="0.1" placeholder="Same as flight time"></label>
         <button>Add airplane</button>
       </form>
       <form id="part-form">
@@ -166,6 +168,7 @@ dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
         <label>Name <input name="name" required placeholder="Main brake assembly"></label>
         <label>System or area <input name="system" list="systems" required placeholder="Wings"></label><datalist id="systems"></datalist>
         <label>Action <select name="action"><option>Maintain</option><option>Replace</option></select></label>
+        <label>Counts by <select name="clock"><option value="flight">Flight time</option><option value="skin">Skin time</option></select></label>
         <label>Service interval (hours) <input name="interval" type="number" min="1" step="1" required value="100"></label>
         <label>Hours left now <input name="left" type="number" step="0.1" placeholder="Full interval"></label>
         <button>Add part</button>
@@ -173,14 +176,25 @@ dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
     </div>
     <div id="fleet"></div>
   </section>
+  <section id="tab-history" aria-labelledby="h-history" hidden>
+    <h2 id="h-history">History and logs <span class="muted" id="log-count"></span></h2>
+    <div class="plane">
+      <div class="toolbar">
+        <input id="log-q" type="search" placeholder="Search the log" aria-label="Search the log">
+        <button data-act="add-log">Add entry</button>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Airplane</th><th>Type</th><th>Details</th><th></th></tr></thead>
+      <tbody id="log"></tbody></table></div>
+    </div>
+  </section>
 </main>
 <dialog id="dlg"><form id="dlg-form"></form></dialog>
-<footer>Click the title or subtitle to edit them. Data stays in your browser (localStorage). Hours are operating hours.</footer>
+<footer>Click the title or subtitle to edit them. Data stays in your browser (localStorage). Flight time = hours in the air; skin time = total hours on the airframe. Each part counts by one of them.</footer>
 <script>
 'use strict';
 const KEY = 'airplane-wearline-v1';
-const SYSTEMS = ["Air systems", "Avionics", "Cabin and cockpit", "Electrical", "Engines", "Flight controls", "Fuel system", "Fuselage", "Hydraulics", "Landing gear", "Other", "Tail", "Wings"];
-const STANDARD = ["Engines|Engine oil check|M|50", "Engines|Engine oil filter|R|200", "Engines|Fuel filter|R|300", "Engines|Borescope inspection|M|500", "Engines|Igniters|R|600", "Engines|Turbine blade inspection|M|1000", "Landing gear|Main brake assembly|R|600", "Landing gear|Main wheel tyres|R|300", "Landing gear|Nose wheel tyre|R|300", "Landing gear|Oleo strut service|M|500", "Landing gear|Wheel bearings|M|400", "Hydraulics|Hydraulic fluid level|M|50", "Hydraulics|Hydraulic filter|R|100", "Hydraulics|Hydraulic pump|R|2000", "Wings|Wing skin inspection|M|500", "Wings|Flap actuators|M|400", "Wings|Slat tracks|M|600", "Wings|Aileron hinges|M|300", "Wings|De-ice boots|M|200", "Fuselage|Skin and rivets inspection|M|800", "Fuselage|Pressure bulkhead inspection|M|1000", "Fuselage|Door seals|R|1500", "Tail|Rudder actuator|M|400", "Tail|Elevator trim|M|400", "Tail|Stabilizer fittings|M|800", "Flight controls|Control cable tension|M|300", "Flight controls|Autopilot servo|M|1000", "Avionics|Pitot heater check|M|100", "Avionics|Static ports|M|200", "Avionics|Navigation lights|R|500", "Avionics|GPS and radio check|M|600", "Avionics|Transponder test|M|1000", "Electrical|Main battery|R|500", "Electrical|Generator|M|600", "Electrical|Wiring harness|M|1000", "Fuel system|Fuel pump|R|400", "Fuel system|Sump drain|M|50", "Fuel system|Fuel quantity probes|M|800", "Cabin and cockpit|Cabin pressure valve|M|300", "Cabin and cockpit|Oxygen system|M|500", "Cabin and cockpit|Seats and seat belts|M|600", "Cabin and cockpit|Windshield|M|300", "Cabin and cockpit|Fire extinguishers|M|600", "Air systems|Air conditioning pack|M|600", "Air systems|APU|M|400"];
+const SYSTEMS = ["APU", "Air conditioning", "Autoflight", "Avionics", "Cabin and cockpit", "Communications", "Doors and windows", "Electrical", "Engine", "Fire protection", "Flight controls", "Fuel system", "Fuselage", "General", "Hydraulics", "Ice and rain protection", "Landing gear", "Lights", "Other", "Oxygen", "Pneumatics", "Propulsion extras", "Tail", "Water and waste", "Wings"];
+const STANDARD = ["Engine|Oil level check|M|25", "Engine|Oil filter|R|200", "Engine|Oil pump|R|3000", "Engine|Fuel filter|R|300", "Engine|Fuel control unit|M|1000", "Engine|Igniters|R|600", "Engine|Starter motor|M|800", "Engine|Starter generator|M|1200", "Engine|Fan blades inspection|M|500", "Engine|Compressor wash|M|300", "Engine|Turbine blade inspection|M|1000", "Engine|Borescope inspection|M|500", "Engine|Exhaust nozzle|M|800", "Engine|Thrust reverser|M|1000", "Engine|Engine mounts|M|1500", "Engine|Magnetic chip detector|M|100", "Engine|Engine control (FADEC) check|M|1000", "Engine|Cowlings and latches|M|300", "Engine|Bleed air valve|M|1200", "Landing gear|Main brake assembly|R|600", "Landing gear|Brake discs|R|800", "Landing gear|Brake hoses|M|300", "Landing gear|Main wheel tyres|R|300", "Landing gear|Nose wheel tyre|R|300", "Landing gear|Main wheel bearings|M|400", "Landing gear|Nose wheel bearings|M|400", "Landing gear|Oleo strut service|M|500", "Landing gear|Shock strut seals|R|1500", "Landing gear|Retraction actuator|M|1000", "Landing gear|Gear doors and hinges|M|400", "Landing gear|Steering actuator|M|600", "Landing gear|Anti-skid sensors|M|600", "Landing gear|Gear locks and downlock switches|M|500", "Landing gear|Torque links|M|500", "Landing gear|Ground lock pins|M|200", "Hydraulics|Fluid level check|M|25", "Hydraulics|Hydraulic filter|R|100", "Hydraulics|Return line filter|R|200", "Hydraulics|Hydraulic pump|R|2000", "Hydraulics|Reservoir|M|600", "Hydraulics|Accumulator pressure|M|300", "Hydraulics|Pressure relief valve|R|2000", "Hydraulics|Hoses and fittings|M|500", "Hydraulics|Emergency hydraulic pump|M|600", "Wings|Wing skin inspection|M|500|S", "Wings|Spar fittings|M|1000|S", "Wings|Wing root attach|M|1500|S", "Wings|Flap actuators|M|400", "Wings|Flap tracks|M|600", "Wings|Slat tracks|M|600", "Wings|Aileron hinges|M|300", "Wings|Aileron actuators|M|500", "Wings|Spoiler actuators|M|500", "Wings|Wingtip lights and static wicks|M|200", "Wings|Fuel tank access panels|M|600", "Wings|Wing leading edge|M|400|S", "Fuselage|Skin and rivets inspection|M|800|S", "Fuselage|Pressure bulkhead inspection|M|1000|S", "Fuselage|Corrosion check|M|600|S", "Fuselage|Floor beams|M|1500|S", "Fuselage|Frames and stringers|M|2000|S", "Fuselage|Belly drain|M|200|S", "Fuselage|Fuselage seals|R|2000|S", "Fuselage|Radome|M|500", "Fuselage|Antennas|M|600", "Tail|Rudder actuator|M|400", "Tail|Rudder hinges|M|300", "Tail|Elevator actuator|M|400", "Tail|Elevator trim|M|400", "Tail|Trim jackscrew|M|600", "Tail|Horizontal stabilizer fittings|M|800", "Tail|Vertical fin attach|M|1000|S", "Tail|Tail cone|M|800|S", "Tail|Tail navigation light|R|500", "Flight controls|Control cable tension|M|300", "Flight controls|Pulleys and fairleads|M|500", "Flight controls|Control column|M|800", "Flight controls|Rudder pedals|M|800", "Flight controls|Flight control computer|M|1500", "Flight controls|Yaw damper|M|1000", "Flight controls|Gust lock|M|400", "Flight controls|Stall warning system|M|600", "Flight controls|Flap position sensors|M|600", "Autoflight|Autopilot servo|M|1000", "Autoflight|Autopilot computer|M|2000", "Autoflight|Flight director|M|1000", "Autoflight|Autothrottle|M|1000", "Avionics|Pitot heater check|M|100", "Avionics|Pitot tubes|M|200", "Avionics|Static ports|M|200", "Avionics|Angle of attack sensors|M|400", "Avionics|Air data computer|M|2000", "Avionics|Attitude and heading reference|M|1500", "Avionics|GPS receiver|M|600", "Avionics|Weather radar|M|800", "Avionics|Transponder test|M|1000", "Avionics|TCAS|M|1000", "Avionics|Radio altimeter|M|1000", "Avionics|ILS receiver|M|800", "Avionics|DME|M|1000", "Avionics|ADF|M|1000", "Avionics|Cockpit displays|M|1500", "Avionics|Flight data recorder|M|1000", "Avionics|Cockpit voice recorder|M|1000", "Avionics|ELT beacon and battery|M|1000", "Avionics|Compass swing|M|1000", "Communications|VHF radio check|M|300", "Communications|HF radio|M|800", "Communications|Intercom and headsets|M|400", "Communications|PA system|M|600", "Communications|Satcom unit|M|1000", "Communications|Audio panel|M|800", "Electrical|Main battery|R|500", "Electrical|Emergency battery|R|600", "Electrical|Generator|M|600", "Electrical|Generator brushes|R|800", "Electrical|Alternator belt|R|300", "Electrical|Inverter|M|1000", "Electrical|Bus bars and relays|M|800", "Electrical|Circuit breakers|M|1000", "Electrical|Wiring harness|M|1000", "Electrical|Static dischargers|R|600", "Electrical|Ground power receptacle|M|600", "Electrical|Emergency power unit|M|1000", "Fuel system|Sump drain|M|25", "Fuel system|Fuel pump|R|400", "Fuel system|Boost pump|R|600", "Fuel system|Fuel filter bowl|M|100", "Fuel system|Fuel quantity probes|M|800", "Fuel system|Fuel tank inspection|M|1000", "Fuel system|Fuel lines and fittings|M|500", "Fuel system|Crossfeed valve|M|600", "Fuel system|Refuel panel|M|600", "Fuel system|Vent system|M|500", "Fuel system|Fuel tank sealant|M|3000", "Lights|Landing lights|R|300", "Lights|Taxi light|R|300", "Lights|Navigation lights|R|500", "Lights|Anti-collision beacon|R|500", "Lights|Strobe lights|R|500", "Lights|Cockpit lighting|M|800", "Lights|Cabin lighting|M|800", "Lights|Emergency exit lighting|M|600", "Lights|Logo lights|R|600", "Ice and rain protection|De-ice boots|M|200", "Ice and rain protection|Wing anti-ice valves|M|500", "Ice and rain protection|Windshield wipers|R|300", "Ice and rain protection|Windshield heat|M|600", "Ice and rain protection|Propeller or engine anti-ice|M|500", "Ice and rain protection|Ice detector|M|800", "Ice and rain protection|Rain repellent system|M|600", "Fire protection|Fire extinguishers|M|600", "Fire protection|Engine fire detection loops|M|500", "Fire protection|APU fire detection|M|500", "Fire protection|Cargo smoke detectors|M|600", "Fire protection|Lavatory smoke detector|M|600", "Fire protection|Fire bottles squibs|R|2000", "Fire protection|Portable halon extinguishers|M|600", "Oxygen|Crew oxygen bottle|M|500", "Oxygen|Passenger oxygen masks|M|800", "Oxygen|Oxygen regulators|M|800", "Oxygen|Portable oxygen bottles|M|600", "Oxygen|Oxygen lines|M|1000", "Air conditioning|Air conditioning pack|M|600|S", "Air conditioning|Pack valves|M|800", "Air conditioning|Cabin pressure controller|M|600", "Air conditioning|Cabin pressure valve|M|300", "Air conditioning|Outflow valve|M|600", "Air conditioning|Ram air inlet|M|800", "Air conditioning|Cabin air filters|R|400|S", "Air conditioning|Recirculation fans|R|1500", "Air conditioning|Cooling turbine|M|2000", "Air conditioning|Heat exchanger|M|1000", "Air conditioning|Cockpit heater|M|600", "Air conditioning|Duct inspection|M|1000", "Pneumatics|Bleed air ducts|M|1000", "Pneumatics|Pressure regulator|M|1000", "Pneumatics|Precooler|M|1500", "Pneumatics|Pneumatic check valves|R|1500", "Pneumatics|Duct leak detection|M|600", "APU|APU oil check|M|50", "APU|APU filter|R|300", "APU|APU starter|M|800", "APU|APU inlet door|M|600", "APU|APU generator|M|1000", "APU|APU exhaust inspection|M|500", "APU|APU fuel control|M|1000", "APU|APU borescope|M|600", "Doors and windows|Main cabin door seals|R|1500|S", "Doors and windows|Door latches|M|400|S", "Doors and windows|Cargo door|M|500|S", "Doors and windows|Emergency exits|M|600|S", "Doors and windows|Door warning sensors|M|600", "Doors and windows|Windshield|M|300", "Doors and windows|Cabin windows|M|800|S", "Doors and windows|Cockpit side windows|M|600", "Doors and windows|Door slides and rafts|M|1000", "Doors and windows|Baggage compartment door|M|600|S", "Cabin and cockpit|Seats and seat belts|M|600|S", "Cabin and cockpit|Seat tracks|M|800|S", "Cabin and cockpit|Pilot seat rails|M|600", "Cabin and cockpit|Cabin floor panels|M|1500|S", "Cabin and cockpit|Carpets and linings|M|2000|S", "Cabin and cockpit|Overhead bins|M|800|S", "Cabin and cockpit|Galley equipment|M|800|S", "Cabin and cockpit|Lavatory|M|800|S", "Cabin and cockpit|Emergency equipment|M|300", "Cabin and cockpit|First aid kit|M|300", "Cabin and cockpit|Life vests|M|600", "Cabin and cockpit|Escape slides|M|1000", "Cabin and cockpit|Cockpit controls and switches|M|1000", "Cabin and cockpit|Instrument panel|M|1500", "Cabin and cockpit|Cargo restraints and nets|M|600|S", "Cabin and cockpit|Cabin smoke hoods|M|600", "Water and waste|Potable water tank|M|300|S", "Water and waste|Water filter|R|300", "Water and waste|Waste tank|M|200|S", "Water and waste|Toilet flush|M|300|S", "Water and waste|Water heater|M|800", "Water and waste|Drain masts|M|500", "Propulsion extras|Engine nacelle inspection|M|500", "Propulsion extras|Pylon attach fittings|M|1000", "Propulsion extras|Engine drain mast|M|400", "Propulsion extras|Fire seals|R|1500", "Propulsion extras|Anti-vibration mounts|R|2000", "Propulsion extras|Engine harness and sensors|M|800", "Propulsion extras|Fuel nozzles|R|1500", "General|Aircraft wash|M|100", "General|Paint and corrosion protection|M|3000|S", "General|Weight and balance|M|5000", "General|Jacking points|M|1000|S", "General|Tow bar and fittings|M|600", "General|Chocks and covers|M|600", "General|Tool and manual check|M|1000", "General|A-check inspection|M|500", "General|C-check inspection|M|6000", "General|Annual inspection|M|2000"];
 const BUCKETS = [
   {id:'2h',  label:'Within 2 h',  max:2,  color:'var(--red)'},
   {id:'8h',  label:'Within 8 h',  max:8,  color:'var(--amber)'},
@@ -215,15 +229,41 @@ function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.planes && s.parts) return s; } catch (e) {}
   return seed();
 }
+const nowStr = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const LOG_TYPES = ['Service done','Hours flown','Part added','Part removed','Note','Other'];
+function addLog(reg, type, text) { state.log.push({id:uid(), ts:nowStr(), reg, type, text}); }
+function renderLog() {
+  const q = ($('#log-q').value || '').toLowerCase();
+  const list = state.log.filter(l => !q || (l.reg + ' ' + l.type + ' ' + l.text + ' ' + l.ts).toLowerCase().includes(q))
+    .sort((a, b) => b.ts.localeCompare(a.ts));
+  $('#log-count').textContent = `${list.length} of ${state.log.length} entries`;
+  $('#log').innerHTML = list.map(l => `<tr><td class="num date">${esc(l.ts.replace('T', ' '))}</td><td>${esc(l.reg)}</td><td>${esc(l.type)}</td><td>${esc(l.text)}</td>
+    <td class="acts"><button class="small ghost" data-act="edit-log" data-id="${l.id}">Edit</button>
+    <button class="small danger" data-act="del-log" data-id="${l.id}">Delete</button></td></tr>`).join('')
+    || '<tr><td colspan="5" class="empty">No entries yet. Mark a part done or log hours and it shows up here.</td></tr>';
+}
+function logDialog(entry, isNew) {
+  const e = entry;
+  openDialog(isNew ? 'Add log entry' : 'Edit log entry', [
+    {k:'ts',label:'Date and time',type:'datetime-local',value:e.ts},
+    {k:'reg',label:'Airplane',value:e.reg},
+    {k:'type',label:'Type',value:e.type,options:LOG_TYPES},
+    {k:'text',label:'Details',value:e.text}],
+    v => { e.ts = v.ts; e.reg = v.reg.trim(); e.type = v.type; e.text = v.text.trim(); if (isNew) state.log.push(e); });
+}
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
 let state = load();
+state.log = state.log || [];
+state.planes.forEach(p => { if (p.skin == null) p.skin = p.hours; });
+const nowOf = (pl, c) => c === 'skin' ? pl.skin : pl.hours;
+const clockName = c => c === 'skin' ? 'Skin time' : 'Flight time';
 let alerted = new Set();
 let silenced = false;
 let audio;
 
 const plane = id => state.planes.find(p => p.id === id);
-const left = p => { const pl = plane(p.planeId); return pl ? p.last + p.interval - pl.hours : Infinity; };
+const left = p => { const pl = plane(p.planeId); return pl ? p.last + p.interval - nowOf(pl, p.clock) : Infinity; };
 const used = p => Math.min(100, Math.max(0, 100 - (left(p) / p.interval) * 100));
 const timeText = h => h <= 0 ? `Overdue ${num(-h)} h` : `${num(h)} h left`;
 const bucketOf = h => BUCKETS.find(b => h <= b.max);
@@ -247,7 +287,7 @@ function itemHtml(p, withDone = true) {
   return `<div class="item">
     <div class="row"><strong>${esc(p.name)}<span class="chip ${p.action.toLowerCase()}">${esc(p.action)}</span></strong>
       <span style="color:${b ? b.color : 'inherit'}">${timeText(h)}</span></div>
-    <div class="meta">${esc(pl.reg)} · ${esc(p.system)}</div>
+    <div class="meta">${esc(pl.reg)} · ${esc(p.system)} · ${clockName(p.clock)}</div>
     <div class="bar" style="--c:${b ? b.color : 'var(--grey)'}"><i style="width:${used(p)}%"></i></div>
     <div class="btns"><button class="small" data-act="done" data-id="${p.id}">Mark done</button><button class="small ghost" data-act="edit-part" data-id="${p.id}">Edit</button></div>
   </div>`;
@@ -287,8 +327,8 @@ function render() {
         <button class="small danger" data-act="del-part" data-id="${p.id}">Remove</button></td></tr>`).join('');
     }).join('');
     return `<div class="plane"><div class="plane-head">
-      <h3>${esc(pl.reg)} <span class="muted">${esc(pl.model)} · ${num(pl.hours)} h · ${mine.length} parts</span></h3>
-      <div class="log"><input type="number" min="0" step="0.1" placeholder="Hours flown" aria-label="Hours flown for ${esc(pl.reg)}" id="log-${pl.id}">
+      <h3>${esc(pl.reg)} <span class="muted">${esc(pl.model)} · flight ${num(pl.hours)} h · skin ${num(pl.skin)} h · ${mine.length} parts</span></h3>
+      <div class="log"><input type="number" min="0" step="0.1" placeholder="Flight h" aria-label="Flight hours to add for ${esc(pl.reg)}" id="log-${pl.id}"><input type="number" min="0" step="0.1" placeholder="Skin h" aria-label="Skin hours to add for ${esc(pl.reg)}" id="logs-${pl.id}">
       <button class="small" data-act="log" data-id="${pl.id}">Log hours</button>
       <button class="small ghost" data-act="edit-plane" data-id="${pl.id}">Edit airplane</button>
       <button class="small ghost" data-act="template" data-id="${pl.id}">Add standard parts</button>
@@ -298,6 +338,7 @@ function render() {
   }).join('') || '<p class="empty">Add your first airplane to start tracking.</p>';
 
   $('#part-form [name=plane]').innerHTML = state.planes.map(p => `<option value="${p.id}">${esc(p.reg)}</option>`).join('');
+  renderLog();
   const nUrgent=parts.filter(p=>left(p)<=2).length;
   $('#badge-alarms').textContent=nUrgent||'';
   $('#badge-week').textContent=week.length||'';
@@ -344,43 +385,59 @@ document.addEventListener('click', e => {
       {k:'name',label:'Name',value:p.name},
       {k:'system',label:'System or area',value:p.system,list:1},
       {k:'action',label:'Action',value:p.action,options:['Maintain','Replace']},
+      {k:'clock',label:'Counts by',value:clockName(p.clock),options:['Flight time','Skin time']},
       {k:'interval',label:'Service interval (hours)',type:'number',value:p.interval},
       {k:'left',label:'Hours left',type:'number',value:num(left(p))}],
       v => { const iv = parseFloat(v.interval) || p.interval; p.name = v.name.trim(); p.system = v.system.trim();
-        p.action = v.action; p.interval = iv; p.last = plane(p.planeId).hours + (parseFloat(v.left) || 0) - iv; });
+        p.action = v.action; p.clock = v.clock === 'Skin time' ? 'skin' : 'flight'; p.interval = iv; p.last = nowOf(plane(p.planeId), p.clock) + (parseFloat(v.left) || 0) - iv; });
     return;
   }
   if (act === 'edit-plane') {
     const pl = plane(id); if (!pl) return;
     openDialog('Edit airplane', [
       {k:'reg',label:'Registration',value:pl.reg},{k:'model',label:'Model',value:pl.model},
-      {k:'hours',label:'Current hours',type:'number',value:pl.hours}],
-      v => { pl.reg = v.reg.trim(); pl.model = v.model.trim(); pl.hours = parseFloat(v.hours) || 0; });
+      {k:'hours',label:'Flight time (h)',type:'number',value:pl.hours},{k:'skin',label:'Skin time (h)',type:'number',value:pl.skin}],
+      v => { pl.reg = v.reg.trim(); pl.model = v.model.trim(); pl.hours = parseFloat(v.hours) || 0; pl.skin = parseFloat(v.skin) || 0; });
     return;
   }
+  if (act === 'add-log') { logDialog({id:uid(), ts:nowStr(), reg:state.planes[0] ? state.planes[0].reg : '', type:'Note', text:''}, true); return; }
+  if (act === 'edit-log') { const l = state.log.find(x => x.id === id); if (l) logDialog(l, false); return; }
+  if (act === 'del-log') { if (!confirm('Delete this log entry?')) return; state.log = state.log.filter(x => x.id !== id); }
   if (act === 'dup-part') {
     const i = state.parts.findIndex(x => x.id === id); if (i < 0) return;
     state.parts.splice(i + 1, 0, {...state.parts[i], id:uid(), name:state.parts[i].name + ' (copy)'});
   }
   if (act === 'template') {
     const pl = plane(id), have = new Set(state.parts.filter(x => x.planeId === id).map(x => x.name.toLowerCase()));
+    let added = 0;
     STANDARD.forEach(row => {
-      const [system, name, a, iv] = row.split('|');
+      const [system, name, a, iv, c] = row.split('|');
       if (have.has(name.toLowerCase())) return;
-      state.parts.push({id:uid(), planeId:id, name, system, action:a === 'R' ? 'Replace' : 'Maintain', interval:+iv, last:pl.hours});
+      state.parts.push({id:uid(), planeId:id, name, system, action:a === 'R' ? 'Replace' : 'Maintain', interval:+iv, clock:c === 'S' ? 'skin' : 'flight', last:nowOf(pl, c === 'S' ? 'skin' : 'flight')}); added++;
     });
+    addLog(pl.reg, 'Part added', `${added} standard parts added`);
   }
-  if (act === 'done') { const p = state.parts.find(x => x.id === id); if (p) p.last = plane(p.planeId).hours; }
-  if (act === 'del-part') state.parts = state.parts.filter(x => x.id !== id);
+  if (act === 'done') {
+    const p = state.parts.find(x => x.id === id); if (!p) return;
+    const pl = plane(p.planeId);
+    openDialog('Service done: ' + p.name, [
+      {k:'next',label:'Next ' + p.action.toLowerCase() + ' in (hours)',type:'number',value:p.interval},
+      {k:'note',label:'Note (optional)',value:'',opt:1}],
+      v => { const iv = parseFloat(v.next) || p.interval; p.last = nowOf(pl, p.clock); p.interval = iv;
+        addLog(pl.reg, 'Service done', `${p.name} (${p.action}) done at ${num(nowOf(pl, p.clock))} h ${clockName(p.clock).toLowerCase()}. Next in ${iv} h.` + (v.note.trim() ? ' ' + v.note.trim() : '')); });
+    return;
+  }
+  if (act === 'del-part') { const p = state.parts.find(x => x.id === id); if (p) addLog(plane(p.planeId).reg, 'Part removed', p.name); state.parts = state.parts.filter(x => x.id !== id); }
   if (act === 'del-plane') {
     if (!confirm('Remove this airplane and all its parts?')) return;
     state.planes = state.planes.filter(x => x.id !== id);
     state.parts = state.parts.filter(x => x.planeId !== id);
   }
   if (act === 'log') {
-    const v = parseFloat($('#log-' + id).value);
-    if (!(v > 0)) return;
-    plane(id).hours = num(plane(id).hours + v);
+    const pl = plane(id), v = parseFloat($('#log-' + id).value) || 0, s = parseFloat($('#logs-' + id).value) || 0;
+    if (!(v > 0 || s > 0)) return;
+    pl.hours = num(pl.hours + v); pl.skin = num(pl.skin + s);
+    addLog(pl.reg, 'Hours flown', `+${num(v)} flight h, +${num(s)} skin h (totals: ${num(pl.hours)} flight, ${num(pl.skin)} skin)`);
   }
   save(); render();
 });
@@ -388,7 +445,9 @@ document.addEventListener('click', e => {
 $('#plane-form').addEventListener('submit', e => {
   e.preventDefault();
   const f = new FormData(e.target);
-  state.planes.push({id:uid(), reg:f.get('reg').trim(), model:f.get('model').trim(), hours:parseFloat(f.get('hours')) || 0});
+  const np = {id:uid(), reg:f.get('reg').trim(), model:f.get('model').trim(), hours:parseFloat(f.get('hours')) || 0};
+  np.skin = f.get('skin') === '' ? np.hours : (parseFloat(f.get('skin')) || 0);
+  state.planes.push(np); addLog(np.reg, 'Note', `Airplane added: ${np.model}, ${np.hours} h`);
   e.target.reset(); save(); render();
 });
 
@@ -399,7 +458,8 @@ $('#part-form').addEventListener('submit', e => {
   const interval = parseFloat(f.get('interval'));
   const l = f.get('left') === '' ? interval : parseFloat(f.get('left'));
   state.parts.push({id:uid(), planeId:pl.id, name:f.get('name').trim(), system:f.get('system'),
-    action:f.get('action'), interval, last:pl.hours + l - interval});
+    action:f.get('action'), clock:f.get('clock'), interval, last:nowOf(pl, f.get('clock')) + l - interval});
+  addLog(pl.reg, 'Part added', f.get('name').trim());
   e.target.reset(); e.target.querySelector('[name=interval]').value = 100; save(); render();
 });
 
@@ -413,19 +473,20 @@ function showTab(name){
   try{history.replaceState(null,'','#'+name)}catch(e){}
 }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>showTab(t.dataset.tab)));
-showTab(['alarms','week','fleet'].includes(location.hash.slice(1))?location.hash.slice(1):'alarms');
+showTab(['alarms','week','fleet','history'].includes(location.hash.slice(1))?location.hash.slice(1):'alarms');
 
 
 function openDialog(title, fields, onSave) {
   const d = $('#dlg'), f = $('#dlg-form');
   f.innerHTML = `<h3>${esc(title)}</h3>` + fields.map(x => x.options
     ? `<label>${x.label}<select name="${x.k}">${x.options.map(o => `<option${o === x.value ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`
-    : `<label>${x.label}<input name="${x.k}" type="${x.type || 'text'}" step="any" value="${esc(x.value)}" ${x.list ? 'list="systems"' : ''} required></label>`).join('')
+    : `<label>${x.label}<input name="${x.k}" type="${x.type || 'text'}" step="any" value="${esc(x.value)}" ${x.list ? 'list="systems"' : ''} ${x.opt ? '' : 'required'}></label>`).join('')
     + '<div class="btns"><button>Save</button><button type="button" class="ghost" id="dlg-cancel">Cancel</button></div>';
   f.onsubmit = e => { e.preventDefault(); onSave(Object.fromEntries(new FormData(f))); d.close(); save(); render(); };
   $('#dlg-cancel').onclick = () => d.close();
   d.showModal();
 }
+$('#log-q').addEventListener('input', renderLog);
 // Editable title and subtitle
 [['title','#title'],['sub','#subtitle']].forEach(([k, sel]) => {
   const el = $(sel);
