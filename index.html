@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Airplane Wearline</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✈️</text></svg>">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Airplane Wearline</h1>
+    <p class="sub">Maintenance by hours left, not by guesswork.</p>
+  </div>
+  <div class="tools">
+    <button id="notify" class="ghost">Enable notifications</button>
+    <button id="test" class="ghost">Test alarm</button>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main>
+  <section aria-labelledby="h-alarms">
+    <h2 id="h-alarms">Alarm schedule</h2>
+    <div class="buckets" id="buckets"></div>
+  </section>
+
+  <section aria-labelledby="h-week">
+    <h2 id="h-week">Week overview <span class="muted" id="week-count"></span></h2>
+    <div class="two" id="week"></div>
+  </section>
+
+  <section aria-labelledby="h-fleet">
+    <h2 id="h-fleet">Fleet and parts</h2>
+    <div class="forms">
+      <form id="plane-form">
+        <h3>Add airplane</h3>
+        <label>Registration <input name="reg" required placeholder="SE-ABC"></label>
+        <label>Model <input name="model" required placeholder="Boeing 737-800"></label>
+        <label>Current hours <input name="hours" type="number" min="0" step="0.1" value="0" required></label>
+        <button>Add airplane</button>
+      </form>
+      <form id="part-form">
+        <h3>Add part or machine</h3>
+        <label>Airplane <select name="plane" required></select></label>
+        <label>Name <input name="name" required placeholder="Main brake assembly"></label>
+        <label>System <select name="system"></select></label>
+        <label>Action <select name="action"><option>Maintain</option><option>Replace</option></select></label>
+        <label>Service interval (hours) <input name="interval" type="number" min="1" step="1" required value="100"></label>
+        <label>Hours left now <input name="left" type="number" step="0.1" placeholder="Full interval"></label>
+        <button>Add part</button>
+      </form>
+    </div>
+    <div id="fleet"></div>
+  </section>
+</main>
+<footer>Data stays in your browser (localStorage). Hours are operating hours.</footer>
+<script src="js/app.js"></script>
+</body>
+</html>
