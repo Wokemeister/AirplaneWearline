@@ -15,6 +15,8 @@ A small, dependency-free web app for tracking aircraft maintenance by operating 
 - Marking a part done asks for the next service interval and an optional note
 - A standard set of ~240 parts covers every major system
 - **Service costs** tab: labor hours x hourly rate, cost of parts and other costs per repair, with totals; fill them in when marking a part done or add and edit entries by hand
+- **Today** tab: work for any day, overdue work, and parts due within 24 h that you can add to the day with one click
+- **Month plan** tab: calendar with minor and major service or repairs, plus a material planning list (to order, ordered, in stock)
 - Data is saved in your browser (localStorage); a demo airplane is included
 
 ## Run it

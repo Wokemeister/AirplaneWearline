@@ -116,7 +116,20 @@ tr.grp th{background:rgba(255,255,255,.08);color:var(--ink);padding:.35rem .5rem
 dialog{background:#12202a;color:#e8eff3;border:1px solid var(--gold);border-radius:6px;padding:0;max-width:92vw;width:380px}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
-.toolbar{display:flex;gap:.5rem;flex-wrap:wrap}.toolbar input{flex:1;min-width:180px}td.date{white-space:nowrap}.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin-bottom:.75rem}.tile{background:var(--card);border:1px solid var(--line);padding:.6rem}.tile b{display:block;font-size:1.25rem}.tile span{color:var(--steel);font-size:.85rem}tr.total td{font-weight:700;border-top:2px solid var(--line)}.toolbar label{flex-direction:row;align-items:center}.toolbar label input{width:6rem}</style>
+.toolbar{display:flex;gap:.5rem;flex-wrap:wrap}.toolbar input{flex:1;min-width:180px}td.date{white-space:nowrap}.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin-bottom:.75rem}.tile{background:var(--card);border:1px solid var(--line);padding:.6rem}.tile b{display:block;font-size:1.25rem}.tile span{color:var(--steel);font-size:.85rem}tr.total td{font-weight:700;border-top:2px solid var(--line)}.toolbar label{flex-direction:row;align-items:center}.toolbar label input{width:6rem}.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:.6rem 0}
+.dow{color:var(--steel);font-size:.8rem;text-align:center}
+.cell{background:var(--card);border:1px solid var(--line);min-height:76px;padding:.25rem;display:flex;flex-direction:column;gap:2px;min-width:0}
+.cell.today{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.cell.blank{background:transparent;border-color:transparent}
+.dn{display:flex;justify-content:space-between;align-items:center;font-size:.8rem}
+.dn button{padding:0 .4rem;font-size:.8rem;line-height:1.3}
+.cb{font:inherit;font-size:.72rem;text-align:left;padding:1px 4px;border-radius:2px;border:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;font-weight:500}
+.cb.minor{background:var(--teal);color:#06211f}.cb.major{background:var(--red);color:#2a0600}
+.cb.done{opacity:.5;text-decoration:line-through}
+.daytitle{margin:.8rem 0 .5rem;font-size:1.15rem}
+.mhead{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+@media (max-width:600px){.cell{min-height:58px}.cb{font-size:.65rem}}
+</style>
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
@@ -127,6 +140,8 @@ dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
   </div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="tab" role="tab" data-tab="alarms">Alarm schedule <span class="badge" id="badge-alarms"></span></button>
+    <button class="tab" role="tab" data-tab="day">Today</button>
+    <button class="tab" role="tab" data-tab="month">Month plan</button>
     <button class="tab" role="tab" data-tab="week">Week overview <span class="badge" id="badge-week"></span></button>
     <button class="tab" role="tab" data-tab="fleet">Fleet and parts</button>
     <button class="tab" role="tab" data-tab="history">History and logs</button>
@@ -145,6 +160,16 @@ dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
   <section id="tab-alarms" aria-labelledby="h-alarms">
     <h2 id="h-alarms">Alarm schedule</h2>
     <div class="buckets" id="buckets"></div>
+  </section>
+
+  <section id="tab-day" aria-labelledby="h-day" hidden>
+    <h2 id="h-day">Today's work</h2>
+    <div id="day"></div>
+  </section>
+
+  <section id="tab-month" aria-labelledby="h-month" hidden>
+    <h2 id="h-month">Month plan <span class="muted" id="month-sum"></span></h2>
+    <div id="month"></div>
   </section>
 
   <section id="tab-week" aria-labelledby="h-week" hidden>
@@ -281,6 +306,72 @@ function costDialog(c, isNew) {
       if (isNew) state.costs.push(c); });
 }
 const nowStr = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const todayStr = () => nowStr().slice(0, 10);
+const shiftDate = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const SIZES = ['Minor', 'Major'], MATS = ['Not needed', 'To order', 'Ordered', 'In stock'];
+let viewDay = todayStr(), viewMonth = todayStr().slice(0, 7);
+function planDialog(t, isNew) {
+  openDialog(isNew ? 'Add work' : 'Edit work', [
+    {k:'date',label:'Date',type:'date',value:t.date},
+    {k:'reg',label:'Airplane',value:t.reg},
+    {k:'title',label:'Work (service or repair)',value:t.title},
+    {k:'size',label:'Size',value:t.size,options:SIZES},
+    {k:'hours',label:'Estimated labor time (hours)',type:'number',value:t.hours || 0,opt:1},
+    {k:'material',label:'Material needed',value:t.material || '',opt:1},
+    {k:'mat',label:'Material status',value:t.mat,options:MATS},
+    {k:'notes',label:'Notes',value:t.notes || '',opt:1}],
+    v => { Object.assign(t, {date:v.date, reg:v.reg.trim(), title:v.title.trim(), size:v.size, hours:parseFloat(v.hours) || 0,
+      material:v.material.trim(), mat:v.mat, notes:v.notes.trim()}); if (isNew) state.plan.push(t); });
+}
+function taskHtml(t) {
+  const done = t.status === 'Done';
+  return `<div class="item"><div class="row"><strong${done ? ' style="text-decoration:line-through;opacity:.6"' : ''}>${esc(t.title)}<span class="chip ${t.size === 'Major' ? 'replace' : 'maintain'}">${t.size}</span></strong><span>${num(t.hours || 0)} h</span></div>
+    <div class="meta">${esc(t.reg)} · ${esc(t.date)}${t.material ? ' · Material: ' + esc(t.material) + ' (' + t.mat + ')' : ''}</div>
+    ${t.notes ? `<div class="meta">${esc(t.notes)}</div>` : ''}
+    <div class="btns"><button class="small" data-act="plan-toggle" data-id="${t.id}">${done ? 'Reopen' : 'Mark done'}</button>
+    <button class="small ghost" data-act="plan-edit" data-id="${t.id}">Edit</button>
+    <button class="small danger" data-act="plan-del" data-id="${t.id}">Delete</button></div></div>`;
+}
+function renderDay() {
+  const isToday = viewDay === todayStr();
+  const day = state.plan.filter(t => t.date === viewDay).sort((a, b) => (a.status === 'Done') - (b.status === 'Done'));
+  const overdue = isToday ? state.plan.filter(t => t.date < viewDay && t.status !== 'Done').sort((a, b) => a.date.localeCompare(b.date)) : [];
+  const open = new Set(state.plan.filter(t => t.status !== 'Done' && t.partId).map(t => t.partId));
+  const sugg = isToday ? state.parts.filter(p => plane(p.planeId) && left(p) <= 24 && !open.has(p.id)).sort((a, b) => left(a) - left(b)) : [];
+  const hrs = day.reduce((s, t) => s + (t.hours || 0), 0);
+  const label = new Date(viewDay + 'T12:00:00').toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+  $('#day').innerHTML = `<div class="toolbar"><button class="ghost" data-act="day-prev">Previous day</button>
+    <input type="date" id="day-pick" value="${viewDay}" aria-label="Pick a day"><button class="ghost" data-act="day-next">Next day</button>
+    <button class="ghost" data-act="day-today">Today</button><button data-act="plan-add" data-date="${viewDay}">Add work</button></div>
+    <h3 class="daytitle">${esc(label)}</h3>
+    <div class="two"><div class="col"><h3>Work for this day (${day.length} · ${num(hrs)} h)</h3>${day.map(taskHtml).join('') || '<p class="empty">Nothing planned. Use Add work.</p>'}</div>
+    ${isToday ? `<div class="col"><h3>Overdue from earlier days (${overdue.length})</h3>${overdue.map(taskHtml).join('') || '<p class="empty">Nothing overdue.</p>'}</div>
+    <div class="col"><h3>Due within 24 h from the alarm schedule (${sugg.length})</h3>${sugg.map(p => `<div class="item"><div class="row"><strong>${esc(p.name)}<span class="chip ${p.action.toLowerCase()}">${esc(p.action)}</span></strong><span>${timeText(left(p))}</span></div>
+      <div class="meta">${esc(plane(p.planeId).reg)} · ${esc(p.system)}</div><div class="btns"><button class="small" data-act="plan-suggest" data-id="${p.id}">Add to today</button></div></div>`).join('') || '<p class="empty">Nothing due soon.</p>'}</div>` : ''}</div>`;
+}
+function renderMonth() {
+  const [y, m] = viewMonth.split('-').map(Number);
+  const first = new Date(y, m - 1, 1), offset = (first.getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
+  const tasks = state.plan.filter(t => t.date.startsWith(viewMonth)).sort((a, b) => a.date.localeCompare(b.date));
+  const dows = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="dow">${d}</div>`).join('');
+  let cells = '<div class="cell blank"></div>'.repeat(offset);
+  for (let d = 1; d <= n; d++) {
+    const ds = `${viewMonth}-${String(d).padStart(2, '0')}`;
+    cells += `<div class="cell${ds === todayStr() ? ' today' : ''}"><div class="dn"><span>${d}</span><button class="small" data-act="plan-add" data-date="${ds}" aria-label="Add work on ${ds}">+</button></div>`
+      + tasks.filter(t => t.date === ds).map(t => `<button class="cb ${t.size.toLowerCase()}${t.status === 'Done' ? ' done' : ''}" data-act="plan-edit" data-id="${t.id}" title="${esc(t.reg + ': ' + t.title)}">${esc(t.title)}</button>`).join('') + '</div>';
+  }
+  const mats = tasks.filter(t => t.material && t.mat !== 'Not needed');
+  const toOrder = mats.filter(t => t.mat === 'To order').length;
+  $('#month-sum').textContent = `${tasks.filter(t => t.size === 'Major').length} major, ${tasks.filter(t => t.size === 'Minor').length} minor, ${num(tasks.reduce((s, t) => s + (t.hours || 0), 0))} h planned`;
+  const label = first.toLocaleDateString(undefined, {month:'long', year:'numeric'});
+  $('#month').innerHTML = `<div class="mhead"><button class="ghost" data-act="month-prev">Previous</button><h3 style="margin:0;min-width:10rem;text-align:center">${esc(label)}</h3>
+    <button class="ghost" data-act="month-next">Next</button><button data-act="plan-add" data-date="${viewMonth}-01">Add work</button></div>
+    <div class="cal">${dows}${cells}</div>
+    <div class="plane"><h3>Material planning (${mats.length} items, ${toOrder} to order)</h3><div class="table-wrap"><table><thead><tr><th>Date</th><th>Work</th><th>Airplane</th><th>Material</th><th>Status</th><th></th></tr></thead><tbody>
+    ${mats.map(t => `<tr><td class="num date">${esc(t.date)}</td><td>${esc(t.title)}<span class="chip ${t.size === 'Major' ? 'replace' : 'maintain'}">${t.size}</span></td><td>${esc(t.reg)}</td><td>${esc(t.material)}</td><td>${esc(t.mat)}</td>
+    <td class="acts"><button class="small" data-act="plan-mat" data-id="${t.id}">Next status</button><button class="small ghost" data-act="plan-edit" data-id="${t.id}">Edit</button></td></tr>`).join('')
+    || '<tr><td colspan="6" class="empty">No material planned this month. Add material to a work item.</td></tr>'}</tbody></table></div></div>`;
+}
 const LOG_TYPES = ['Service done','Hours flown','Part added','Part removed','Note','Other'];
 function addLog(reg, type, text) { state.log.push({id:uid(), ts:nowStr(), reg, type, text}); }
 function renderLog() {
@@ -307,6 +398,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catc
 let state = load();
 state.log = state.log || [];
 state.costs = state.costs || [];
+state.plan = state.plan || [];
 state.currency = state.currency || 'SEK';
 state.rate = state.rate || 0;
 state.planes.forEach(p => { if (p.skin == null) p.skin = p.hours; });
@@ -392,7 +484,7 @@ function render() {
   }).join('') || '<p class="empty">Add your first airplane to start tracking.</p>';
 
   $('#part-form [name=plane]').innerHTML = state.planes.map(p => `<option value="${p.id}">${esc(p.reg)}</option>`).join('');
-  renderLog(); renderCosts();
+  renderLog(); renderCosts(); renderDay(); renderMonth();
   const nUrgent=parts.filter(p=>left(p)<=2).length;
   $('#badge-alarms').textContent=nUrgent||'';
   $('#badge-week').textContent=week.length||'';
@@ -454,6 +546,15 @@ document.addEventListener('click', e => {
       v => { pl.reg = v.reg.trim(); pl.model = v.model.trim(); pl.hours = parseFloat(v.hours) || 0; pl.skin = parseFloat(v.skin) || 0; });
     return;
   }
+  if (act.startsWith('day-')) { viewDay = act === 'day-today' ? todayStr() : shiftDate(viewDay, act === 'day-prev' ? -1 : 1); render(); return; }
+  if (act.startsWith('month-')) { const [y, m] = viewMonth.split('-').map(Number); const d = new Date(y, m - 1 + (act === 'month-prev' ? -1 : 1), 1);
+    viewMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); return; }
+  if (act === 'plan-add') { planDialog({id:uid(), date:t.dataset.date || viewDay, reg:state.planes[0] ? state.planes[0].reg : '', title:'', size:'Minor', hours:0, material:'', mat:'Not needed', notes:'', status:'Planned'}, true); return; }
+  if (act === 'plan-edit') { const x = state.plan.find(q => q.id === id); if (x) planDialog(x, false); return; }
+  if (act === 'plan-del') { if (!confirm('Delete this work item?')) return; state.plan = state.plan.filter(q => q.id !== id); }
+  if (act === 'plan-toggle') { const x = state.plan.find(q => q.id === id); if (x) { x.status = x.status === 'Done' ? 'Planned' : 'Done'; if (x.status === 'Done') addLog(x.reg, 'Service done', 'Planned work done: ' + x.title); } }
+  if (act === 'plan-mat') { const x = state.plan.find(q => q.id === id); if (x) x.mat = {'Not needed':'To order', 'To order':'Ordered', 'Ordered':'In stock', 'In stock':'To order'}[x.mat]; }
+  if (act === 'plan-suggest') { const p = state.parts.find(q => q.id === id); if (p) state.plan.push({id:uid(), date:todayStr(), reg:plane(p.planeId).reg, title:p.name + ' (' + p.action.toLowerCase() + ')', size:'Minor', hours:0, material:'', mat:'Not needed', notes:'', status:'Planned', partId:p.id}); }
   if (act === 'add-cost') { costDialog({id:uid(), ts:nowStr().slice(0, 10), reg:state.planes[0] ? state.planes[0].reg : '', part:'', parts:'', note:'', laborH:0, rate:state.rate, partsCost:0, other:0}, true); return; }
   if (act === 'edit-cost') { const c = state.costs.find(x => x.id === id); if (c) costDialog(c, false); return; }
   if (act === 'del-cost') { if (!confirm('Delete this cost entry?')) return; state.costs = state.costs.filter(x => x.id !== id); }
@@ -535,7 +636,7 @@ function showTab(name){
   try{history.replaceState(null,'','#'+name)}catch(e){}
 }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>showTab(t.dataset.tab)));
-showTab(['alarms','week','fleet','history','costs'].includes(location.hash.slice(1))?location.hash.slice(1):'alarms');
+showTab(['alarms','day','month','week','fleet','history','costs'].includes(location.hash.slice(1))?location.hash.slice(1):'alarms');
 
 
 function openDialog(title, fields, onSave) {
@@ -549,6 +650,7 @@ function openDialog(title, fields, onSave) {
   d.showModal();
 }
 $('#log-q').addEventListener('input', renderLog);
+document.addEventListener('change', e => { if (e.target.id === 'day-pick' && e.target.value) { viewDay = e.target.value; render(); } });
 $('#cost-q').addEventListener('input', renderCosts);
 $('#currency').value = state.currency; $('#rate').value = state.rate || '';
 $('#currency').addEventListener('change', e => { state.currency = e.target.value.trim() || 'SEK'; save(); renderCosts(); });
