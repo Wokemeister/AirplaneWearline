@@ -31,11 +31,6 @@ git push -u origin main
 ```
 
 ## Structure
-```
-index.html
-assets/background.jpg
-css/styles.css
-js/app.js
-```
+Everything (styles, code and the background photo) is inside `index.html`, so it works as a single file.
 
 > Training and planning aid only. Real aircraft maintenance must follow your approved maintenance programme and certified personnel.
