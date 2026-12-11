@@ -239,7 +239,8 @@ const BUCKETS = [
   {id:'2h',  label:'Within 2 h',  max:2,  color:'var(--red)'},
   {id:'8h',  label:'Within 8 h',  max:8,  color:'var(--amber)'},
   {id:'24h', label:'Within 24 h', max:24, color:'var(--blue)'},
-  {id:'48h', label:'Within 48 h', max:48, color:'var(--teal)'}
+  {id:'48h', label:'Within 48 h', max:48, color:'var(--teal)'},
+  {id:'80h', label:'Within 80 h', max:80, color:'#b48ad9'}
 ];
 const WEEK_H = 168;
 const $ = s => document.querySelector(s);
@@ -405,6 +406,7 @@ state.planes.forEach(p => { if (p.skin == null) p.skin = p.hours; });
 const nowOf = (pl, c) => c === 'skin' ? pl.skin : pl.hours;
 const clockName = c => c === 'skin' ? 'Machine time' : 'Flight time';
 let alerted = new Set();
+let alerted80 = new Set();
 let silenced = false;
 let audio;
 
@@ -502,6 +504,14 @@ function checkAlarms(parts) {
     silenced = false;
     beep(3, 880);
     notify(`${fresh.length} task(s) due within 2 h: ${fresh.map(p => p.name).join(', ')}`);
+  }
+  const near = parts.filter(p => left(p) > 2 && left(p) <= 80), nids = new Set(near.map(p => p.id));
+  alerted80.forEach(id => { if (!nids.has(id) && !ids.has(id)) alerted80.delete(id); });
+  const fresh80 = near.filter(p => !alerted80.has(p.id));
+  if (fresh80.length) {
+    fresh80.forEach(p => alerted80.add(p.id));
+    beep(1, 660);
+    notify(`${fresh80.length} task(s) now due within 80 h: ${fresh80.slice(0, 5).map(p => p.name).join(', ')}${fresh80.length > 5 ? '...' : ''}`);
   }
   const b = $('#banner');
   b.hidden = urgent.length === 0;

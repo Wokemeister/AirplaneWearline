@@ -5,7 +5,7 @@ A small, dependency-free web app for tracking aircraft maintenance by operating 
 ## Features
 - Add airplanes, then add machines and parts to each one (engine, landing gear, hydraulics, avionics, and more)
 - Every part has a service interval and an action: **Maintain** or **Replace**
-- Alarm schedule with four columns: **2 h**, **8 h**, **24 h** and **48 h**
+- Alarm schedule with five columns: **2 h**, **8 h**, **24 h**, **48 h** and **80 h** (a part crossing 80 h gives a soft beep and notification)
 - Overdue and 2 h items trigger a banner, a beep and (optionally) a browser notification
 - **Week overview** of everything to replace or maintain in the next 168 operating hours
 - Log flown hours per airplane; mark a part done to reset its interval
