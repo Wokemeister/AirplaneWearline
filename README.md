@@ -9,6 +9,7 @@ A small, dependency-free web app for tracking aircraft maintenance by operating 
 - Overdue and 2 h items trigger a banner, a beep and (optionally) a browser notification
 - **Week overview** of everything to replace or maintain in the next 168 operating hours
 - Log flown hours per airplane; mark a part done to reset its interval
+- Edit every airplane, part, and the title; add as many parts as you need, or load a standard set that covers the whole airplane
 - Data is saved in your browser (localStorage); a demo airplane is included
 
 ## Run it
