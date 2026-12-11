@@ -11,9 +11,10 @@ A small, dependency-free web app for tracking aircraft maintenance by operating 
 - Log flown hours per airplane; mark a part done to reset its interval
 - Edit every airplane, part, and the title; add as many parts as you need, or load a standard set that covers the whole airplane
 - **History and logs** tab: every service, flown-hours and part change is logged automatically; add, edit or delete entries and search them
-- Two clocks per airplane (flight time and skin time); each part counts by one of them
+- Two clocks per airplane (flight time and machine time); each part counts by one of them
 - Marking a part done asks for the next service interval and an optional note
 - A standard set of ~240 parts covers every major system
+- **Service costs** tab: labor hours x hourly rate, cost of parts and other costs per repair, with totals; fill them in when marking a part done or add and edit entries by hand
 - Data is saved in your browser (localStorage); a demo airplane is included
 
 ## Run it

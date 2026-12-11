@@ -116,7 +116,7 @@ tr.grp th{background:rgba(255,255,255,.08);color:var(--ink);padding:.35rem .5rem
 dialog{background:#12202a;color:#e8eff3;border:1px solid var(--gold);border-radius:6px;padding:0;max-width:92vw;width:380px}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
-.toolbar{display:flex;gap:.5rem;flex-wrap:wrap}.toolbar input{flex:1;min-width:180px}td.date{white-space:nowrap}</style>
+.toolbar{display:flex;gap:.5rem;flex-wrap:wrap}.toolbar input{flex:1;min-width:180px}td.date{white-space:nowrap}.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin-bottom:.75rem}.tile{background:var(--card);border:1px solid var(--line);padding:.6rem}.tile b{display:block;font-size:1.25rem}.tile span{color:var(--steel);font-size:.85rem}tr.total td{font-weight:700;border-top:2px solid var(--line)}.toolbar label{flex-direction:row;align-items:center}.toolbar label input{width:6rem}</style>
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
@@ -130,6 +130,7 @@ dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
     <button class="tab" role="tab" data-tab="week">Week overview <span class="badge" id="badge-week"></span></button>
     <button class="tab" role="tab" data-tab="fleet">Fleet and parts</button>
     <button class="tab" role="tab" data-tab="history">History and logs</button>
+    <button class="tab" role="tab" data-tab="costs">Service costs</button>
   </nav>
   <div class="tools">
     <button id="photo" class="ghost">View photo</button>
@@ -159,7 +160,7 @@ dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
         <label>Registration <input name="reg" required placeholder="SE-ABC"></label>
         <label>Model <input name="model" required placeholder="Boeing 737-800"></label>
         <label>Flight time (h) <input name="hours" type="number" min="0" step="0.1" value="0" required></label>
-        <label>Skin time (h) <input name="skin" type="number" min="0" step="0.1" placeholder="Same as flight time"></label>
+        <label>Machine time (h) <input name="skin" type="number" min="0" step="0.1" placeholder="Same as flight time"></label>
         <button>Add airplane</button>
       </form>
       <form id="part-form">
@@ -168,7 +169,7 @@ dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
         <label>Name <input name="name" required placeholder="Main brake assembly"></label>
         <label>System or area <input name="system" list="systems" required placeholder="Wings"></label><datalist id="systems"></datalist>
         <label>Action <select name="action"><option>Maintain</option><option>Replace</option></select></label>
-        <label>Counts by <select name="clock"><option value="flight">Flight time</option><option value="skin">Skin time</option></select></label>
+        <label>Counts by <select name="clock"><option value="flight">Flight time</option><option value="skin">Machine time</option></select></label>
         <label>Service interval (hours) <input name="interval" type="number" min="1" step="1" required value="100"></label>
         <label>Hours left now <input name="left" type="number" step="0.1" placeholder="Full interval"></label>
         <button>Add part</button>
@@ -187,9 +188,23 @@ dialog form{background:none;border:0;display:grid;gap:.6rem;padding:1rem}
       <tbody id="log"></tbody></table></div>
     </div>
   </section>
+  <section id="tab-costs" aria-labelledby="h-costs" hidden>
+    <h2 id="h-costs">Service costs <span class="muted" id="cost-count"></span></h2>
+    <div class="sum" id="cost-sum"></div>
+    <div class="plane">
+      <div class="toolbar">
+        <label>Currency <input id="currency" size="5"></label>
+        <label>Default hourly rate <input id="rate" type="number" min="0" step="any"></label>
+        <input id="cost-q" type="search" placeholder="Search costs" aria-label="Search costs">
+        <button data-act="add-cost">Add cost</button>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Airplane</th><th>Part or service</th><th>Labor</th><th>Parts</th><th>Other</th><th>Total</th><th></th></tr></thead>
+      <tbody id="costs"></tbody></table></div>
+    </div>
+  </section>
 </main>
 <dialog id="dlg"><form id="dlg-form"></form></dialog>
-<footer>Click the title or subtitle to edit them. Data stays in your browser (localStorage). Flight time = hours in the air; skin time = total hours on the airframe. Each part counts by one of them.</footer>
+<footer>Click the title or subtitle to edit them. Data stays in your browser (localStorage). Flight time = hours in the air; machine time = total hours the machine has run. Each part counts by one of them.</footer>
 <script>
 'use strict';
 const KEY = 'airplane-wearline-v1';
@@ -229,6 +244,42 @@ function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.planes && s.parts) return s; } catch (e) {}
   return seed();
 }
+const money = n => (Math.round(n * 100) / 100).toLocaleString(undefined, {maximumFractionDigits:2}) + ' ' + state.currency;
+const laborCost = c => (c.laborH || 0) * (c.rate || 0);
+const costTotal = c => laborCost(c) + (c.partsCost || 0) + (c.other || 0);
+function renderCosts() {
+  const q = ($('#cost-q').value || '').toLowerCase();
+  const list = state.costs.filter(c => !q || [c.ts, c.reg, c.part, c.parts, c.note].join(' ').toLowerCase().includes(q))
+    .sort((a, b) => b.ts.localeCompare(a.ts));
+  const sum = k => list.reduce((s, c) => s + k(c), 0);
+  $('#cost-count').textContent = `${list.length} of ${state.costs.length} entries`;
+  $('#cost-sum').innerHTML = [['Total', sum(costTotal)], ['Labor', sum(laborCost)], ['Parts', sum(c => c.partsCost || 0)], ['Other', sum(c => c.other || 0)]]
+    .map(([l, v]) => `<div class="tile"><span>${l}</span><b>${money(v)}</b></div>`).join('')
+    + `<div class="tile"><span>Labor hours</span><b>${num(sum(c => c.laborH || 0))} h</b></div>`;
+  $('#costs').innerHTML = list.map(c => `<tr><td class="num date">${esc(c.ts)}</td><td>${esc(c.reg)}</td>
+    <td>${esc(c.part)}${c.parts ? `<div class="meta">Parts: ${esc(c.parts)}</div>` : ''}${c.note ? `<div class="meta">${esc(c.note)}</div>` : ''}</td>
+    <td class="num">${num(c.laborH || 0)} h × ${num(c.rate || 0)}<div class="meta">${money(laborCost(c))}</div></td>
+    <td class="num">${money(c.partsCost || 0)}</td><td class="num">${money(c.other || 0)}</td><td class="num"><b>${money(costTotal(c))}</b></td>
+    <td class="acts"><button class="small ghost" data-act="edit-cost" data-id="${c.id}">Edit</button>
+    <button class="small danger" data-act="del-cost" data-id="${c.id}">Delete</button></td></tr>`).join('')
+    + (list.length ? `<tr class="total"><td colspan="6">Total (${list.length})</td><td class="num">${money(sum(costTotal))}</td><td></td></tr>`
+    : '<tr><td colspan="8" class="empty">No costs yet. Fill in cost fields when you mark a part done, or use Add cost.</td></tr>');
+}
+function costDialog(c, isNew) {
+  openDialog(isNew ? 'Add cost' : 'Edit cost', [
+    {k:'ts',label:'Date',type:'date',value:c.ts},
+    {k:'reg',label:'Airplane',value:c.reg},
+    {k:'part',label:'Part or service',value:c.part},
+    {k:'parts',label:'Parts used (names)',value:c.parts || '',opt:1},
+    {k:'laborH',label:'Labor time (hours)',type:'number',value:c.laborH || 0,opt:1},
+    {k:'rate',label:'Hourly rate',type:'number',value:c.rate || 0,opt:1},
+    {k:'partsCost',label:'Cost of all parts',type:'number',value:c.partsCost || 0,opt:1},
+    {k:'other',label:'Other costs',type:'number',value:c.other || 0,opt:1},
+    {k:'note',label:'Note',value:c.note || '',opt:1}],
+    v => { Object.assign(c, {ts:v.ts, reg:v.reg.trim(), part:v.part.trim(), parts:v.parts.trim(), note:v.note.trim(),
+      laborH:parseFloat(v.laborH) || 0, rate:parseFloat(v.rate) || 0, partsCost:parseFloat(v.partsCost) || 0, other:parseFloat(v.other) || 0});
+      if (isNew) state.costs.push(c); });
+}
 const nowStr = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const LOG_TYPES = ['Service done','Hours flown','Part added','Part removed','Note','Other'];
 function addLog(reg, type, text) { state.log.push({id:uid(), ts:nowStr(), reg, type, text}); }
@@ -255,9 +306,12 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catc
 
 let state = load();
 state.log = state.log || [];
+state.costs = state.costs || [];
+state.currency = state.currency || 'SEK';
+state.rate = state.rate || 0;
 state.planes.forEach(p => { if (p.skin == null) p.skin = p.hours; });
 const nowOf = (pl, c) => c === 'skin' ? pl.skin : pl.hours;
-const clockName = c => c === 'skin' ? 'Skin time' : 'Flight time';
+const clockName = c => c === 'skin' ? 'Machine time' : 'Flight time';
 let alerted = new Set();
 let silenced = false;
 let audio;
@@ -327,8 +381,8 @@ function render() {
         <button class="small danger" data-act="del-part" data-id="${p.id}">Remove</button></td></tr>`).join('');
     }).join('');
     return `<div class="plane"><div class="plane-head">
-      <h3>${esc(pl.reg)} <span class="muted">${esc(pl.model)} · flight ${num(pl.hours)} h · skin ${num(pl.skin)} h · ${mine.length} parts</span></h3>
-      <div class="log"><input type="number" min="0" step="0.1" placeholder="Flight h" aria-label="Flight hours to add for ${esc(pl.reg)}" id="log-${pl.id}"><input type="number" min="0" step="0.1" placeholder="Skin h" aria-label="Skin hours to add for ${esc(pl.reg)}" id="logs-${pl.id}">
+      <h3>${esc(pl.reg)} <span class="muted">${esc(pl.model)} · flight ${num(pl.hours)} h · machine ${num(pl.skin)} h · ${mine.length} parts</span></h3>
+      <div class="log"><input type="number" min="0" step="0.1" placeholder="Flight h" aria-label="Flight hours to add for ${esc(pl.reg)}" id="log-${pl.id}"><input type="number" min="0" step="0.1" placeholder="Machine h" aria-label="Machine hours to add for ${esc(pl.reg)}" id="logs-${pl.id}">
       <button class="small" data-act="log" data-id="${pl.id}">Log hours</button>
       <button class="small ghost" data-act="edit-plane" data-id="${pl.id}">Edit airplane</button>
       <button class="small ghost" data-act="template" data-id="${pl.id}">Add standard parts</button>
@@ -338,7 +392,7 @@ function render() {
   }).join('') || '<p class="empty">Add your first airplane to start tracking.</p>';
 
   $('#part-form [name=plane]').innerHTML = state.planes.map(p => `<option value="${p.id}">${esc(p.reg)}</option>`).join('');
-  renderLog();
+  renderLog(); renderCosts();
   const nUrgent=parts.filter(p=>left(p)<=2).length;
   $('#badge-alarms').textContent=nUrgent||'';
   $('#badge-week').textContent=week.length||'';
@@ -385,21 +439,24 @@ document.addEventListener('click', e => {
       {k:'name',label:'Name',value:p.name},
       {k:'system',label:'System or area',value:p.system,list:1},
       {k:'action',label:'Action',value:p.action,options:['Maintain','Replace']},
-      {k:'clock',label:'Counts by',value:clockName(p.clock),options:['Flight time','Skin time']},
+      {k:'clock',label:'Counts by',value:clockName(p.clock),options:['Flight time','Machine time']},
       {k:'interval',label:'Service interval (hours)',type:'number',value:p.interval},
       {k:'left',label:'Hours left',type:'number',value:num(left(p))}],
       v => { const iv = parseFloat(v.interval) || p.interval; p.name = v.name.trim(); p.system = v.system.trim();
-        p.action = v.action; p.clock = v.clock === 'Skin time' ? 'skin' : 'flight'; p.interval = iv; p.last = nowOf(plane(p.planeId), p.clock) + (parseFloat(v.left) || 0) - iv; });
+        p.action = v.action; p.clock = v.clock === 'Machine time' ? 'skin' : 'flight'; p.interval = iv; p.last = nowOf(plane(p.planeId), p.clock) + (parseFloat(v.left) || 0) - iv; });
     return;
   }
   if (act === 'edit-plane') {
     const pl = plane(id); if (!pl) return;
     openDialog('Edit airplane', [
       {k:'reg',label:'Registration',value:pl.reg},{k:'model',label:'Model',value:pl.model},
-      {k:'hours',label:'Flight time (h)',type:'number',value:pl.hours},{k:'skin',label:'Skin time (h)',type:'number',value:pl.skin}],
+      {k:'hours',label:'Flight time (h)',type:'number',value:pl.hours},{k:'skin',label:'Machine time (h)',type:'number',value:pl.skin}],
       v => { pl.reg = v.reg.trim(); pl.model = v.model.trim(); pl.hours = parseFloat(v.hours) || 0; pl.skin = parseFloat(v.skin) || 0; });
     return;
   }
+  if (act === 'add-cost') { costDialog({id:uid(), ts:nowStr().slice(0, 10), reg:state.planes[0] ? state.planes[0].reg : '', part:'', parts:'', note:'', laborH:0, rate:state.rate, partsCost:0, other:0}, true); return; }
+  if (act === 'edit-cost') { const c = state.costs.find(x => x.id === id); if (c) costDialog(c, false); return; }
+  if (act === 'del-cost') { if (!confirm('Delete this cost entry?')) return; state.costs = state.costs.filter(x => x.id !== id); }
   if (act === 'add-log') { logDialog({id:uid(), ts:nowStr(), reg:state.planes[0] ? state.planes[0].reg : '', type:'Note', text:''}, true); return; }
   if (act === 'edit-log') { const l = state.log.find(x => x.id === id); if (l) logDialog(l, false); return; }
   if (act === 'del-log') { if (!confirm('Delete this log entry?')) return; state.log = state.log.filter(x => x.id !== id); }
@@ -422,8 +479,13 @@ document.addEventListener('click', e => {
     const pl = plane(p.planeId);
     openDialog('Service done: ' + p.name, [
       {k:'next',label:'Next ' + p.action.toLowerCase() + ' in (hours)',type:'number',value:p.interval},
+      {k:'laborH',label:'Labor time (hours, optional)',type:'number',value:'',opt:1},
+      {k:'partsCost',label:'Cost of parts (optional)',type:'number',value:'',opt:1},
+      {k:'other',label:'Other costs (optional)',type:'number',value:'',opt:1},
       {k:'note',label:'Note (optional)',value:'',opt:1}],
-      v => { const iv = parseFloat(v.next) || p.interval; p.last = nowOf(pl, p.clock); p.interval = iv;
+      v => { const lh = parseFloat(v.laborH) || 0, pc = parseFloat(v.partsCost) || 0, ot = parseFloat(v.other) || 0;
+        if (lh > 0 || pc > 0 || ot > 0) state.costs.push({id:uid(), ts:nowStr().slice(0, 10), reg:pl.reg, part:p.name + ' (' + p.action.toLowerCase() + ')', parts:'', note:v.note.trim(), laborH:lh, rate:state.rate, partsCost:pc, other:ot});
+        const iv = parseFloat(v.next) || p.interval; p.last = nowOf(pl, p.clock); p.interval = iv;
         addLog(pl.reg, 'Service done', `${p.name} (${p.action}) done at ${num(nowOf(pl, p.clock))} h ${clockName(p.clock).toLowerCase()}. Next in ${iv} h.` + (v.note.trim() ? ' ' + v.note.trim() : '')); });
     return;
   }
@@ -437,7 +499,7 @@ document.addEventListener('click', e => {
     const pl = plane(id), v = parseFloat($('#log-' + id).value) || 0, s = parseFloat($('#logs-' + id).value) || 0;
     if (!(v > 0 || s > 0)) return;
     pl.hours = num(pl.hours + v); pl.skin = num(pl.skin + s);
-    addLog(pl.reg, 'Hours flown', `+${num(v)} flight h, +${num(s)} skin h (totals: ${num(pl.hours)} flight, ${num(pl.skin)} skin)`);
+    addLog(pl.reg, 'Hours flown', `+${num(v)} flight h, +${num(s)} machine h (totals: ${num(pl.hours)} flight, ${num(pl.skin)} machine)`);
   }
   save(); render();
 });
@@ -473,7 +535,7 @@ function showTab(name){
   try{history.replaceState(null,'','#'+name)}catch(e){}
 }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>showTab(t.dataset.tab)));
-showTab(['alarms','week','fleet','history'].includes(location.hash.slice(1))?location.hash.slice(1):'alarms');
+showTab(['alarms','week','fleet','history','costs'].includes(location.hash.slice(1))?location.hash.slice(1):'alarms');
 
 
 function openDialog(title, fields, onSave) {
@@ -487,6 +549,10 @@ function openDialog(title, fields, onSave) {
   d.showModal();
 }
 $('#log-q').addEventListener('input', renderLog);
+$('#cost-q').addEventListener('input', renderCosts);
+$('#currency').value = state.currency; $('#rate').value = state.rate || '';
+$('#currency').addEventListener('change', e => { state.currency = e.target.value.trim() || 'SEK'; save(); renderCosts(); });
+$('#rate').addEventListener('change', e => { state.rate = parseFloat(e.target.value) || 0; save(); });
 // Editable title and subtitle
 [['title','#title'],['sub','#subtitle']].forEach(([k, sel]) => {
   const el = $(sel);
