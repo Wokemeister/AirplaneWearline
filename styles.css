@@ -57,3 +57,16 @@ th{color:var(--steel);font-weight:600}
 td.num{font-variant-numeric:tabular-nums}
 .table-wrap{overflow-x:auto}
 footer{padding:1rem clamp(1rem,4vw,3rem);color:var(--steel);font-size:.85rem;border-top:1px solid var(--line)}
+
+/* Background image */
+body{background:#0b141b;position:relative;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;z-index:-1;
+  background:
+    linear-gradient(to bottom,rgba(8,14,20,.05) 0%,rgba(8,14,20,.55) 35%,rgba(8,14,20,.9) 75%),
+    url("../assets/background.jpg") center top / cover no-repeat}
+.top{min-height:34vh;align-items:flex-end;border-bottom:0;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.top .sub{color:#e6edf1}
+.top button.ghost{color:#fff;border-color:#fff;background:rgba(0,0,0,.35)}
+h2{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+h2 .muted{color:#cfd9e0}
+footer{color:#cfd9e0;border-top-color:rgba(255,255,255,.25)}

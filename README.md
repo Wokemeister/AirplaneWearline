@@ -33,6 +33,7 @@ git push -u origin main
 ## Structure
 ```
 index.html
+assets/background.jpg
 css/styles.css
 js/app.js
 ```
